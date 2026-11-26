@@ -1,43 +1,24 @@
 # lovelq
 
-郑程程 ❤ 刘青 的静态首页，纯 HTML/CSS/JS，无任何依赖。
+静态首页，纯 HTML/CSS/JS，无任何依赖。
 
 - 直接双击 `index.html` 即可预览
-- 点击/触摸屏幕会迸发小爱心；键盘 `Enter` / `空格` 也可以
+- 点击/触摸屏幕会弹出小爱心（特效来自 `js/love.js`，经典点击爱心脚本）
+- 背景还有缓慢上浮的淡爱心；键盘 `Enter` / `空格` 也能触发
+- 首页右上角「相册」进入图片页 `images.html`：随机顺序轮播、每次切换随机效果、支持左右滑动
 - 响应式，适配手机与桌面
 
-## 部署到 GitHub Pages
+## 图片相册
 
-1. 在 GitHub 新建一个空仓库（例如 `lovelq`，不要勾选添加 README）。
-2. 在本目录执行：
+图片地址写在 `js/photos.js` 的 `PHOTOS` 数组里，一行一个：
 
-```bash
-git init
-git add .
-git commit -m "Add homepage"
-git branch -M main
-git remote add origin https://github.com/<你的用户名>/lovelq.git
-git push -u origin main
+```js
+window.PHOTOS = [
+  'https://example.com/1.jpg',
+  'images/2.jpg',
+];
 ```
 
-3. 仓库 → Settings → Pages → Build and deployment：
-   - Source 选 **Deploy from a branch**
-   - Branch 选 **main**，目录选 **/(root)**，点 Save
-4. 等待 1–2 分钟，访问：
-
-```
-https://<你的用户名>.github.io/lovelq/
-```
-
-## 绑定自己的域名（可选）
-
-在 Pages 页面填入 Custom domain 后，到域名 DNS 面板添加记录：
-
-- 子域名（如 `love.example.com`）→ CNAME 指向 `<你的用户名>.github.io`
-- 根域名（如 `example.com`）→ A 记录指向：
-  - `185.199.108.153`
-  - `185.199.109.153`
-  - `185.199.110.153`
-  - `185.199.111.153`
-
-然后回到 Pages 勾选 **Enforce HTTPS**（证书签发可能需要几分钟到几小时）。
+- 数量不限，只加载用到的图片
+- 手机宽度自适应（横图铺满屏幕），可左右滑动；电脑最大宽度 1080px，图片保持宽高比
+- 自动每 4.5 秒切换（打乱顺序），切换效果随机；也可用箭头 / 键盘 ← → 切换

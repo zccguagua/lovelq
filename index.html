@@ -33,15 +33,43 @@
       touch-action: manipulation;
     }
 
+    /* ===== 右上角入口 ===== */
+    .nav {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: max(16px, env(safe-area-inset-right));
+      z-index: 5;
+    }
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      letter-spacing: .12em;
+      color: #ffd9e6;
+      text-decoration: none;
+      background: rgba(20, 10, 18, .45);
+      border: 1px solid rgba(255, 255, 255, .16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: all .2s ease;
+    }
+    .nav-link:hover {
+      color: #fff;
+      border-color: rgba(255, 120, 160, .6);
+      box-shadow: 0 0 24px rgba(255, 60, 110, .25);
+    }
+
     /* ===== 分层容器 ===== */
-    .bg, .ambient, .sparks {
+    .bg, .ambient {
       position: fixed;
       inset: 0;
       pointer-events: none;
     }
     .bg      { z-index: 0; overflow: hidden; }
     .ambient { z-index: 1; overflow: hidden; }
-    .sparks  { z-index: 3; overflow: hidden; }
 
     .orb {
       position: absolute;
@@ -96,7 +124,9 @@
       -webkit-text-fill-color: transparent;
       filter: drop-shadow(0 4px 24px rgba(255, 90, 140, .35));
     }
-    .heart {
+
+    /* 标题里的爱心（注意：不要用 .heart，避免和 love.js 的点击爱心样式冲突） */
+    .beat {
       display: inline-block;
       font-size: .82em;
       color: var(--rose);
@@ -104,9 +134,9 @@
       filter:
         drop-shadow(0 0 16px rgba(255, 59, 107, .85))
         drop-shadow(0 0 40px rgba(255, 59, 107, .5));
-      animation: beat 1.5s ease-in-out infinite;
+      animation: thump 1.5s ease-in-out infinite;
     }
-    @keyframes beat {
+    @keyframes thump {
       0%, 100% { transform: scale(1); }
       18% { transform: scale(1.2); }
       30% { transform: scale(.95); }
@@ -132,7 +162,7 @@
       100% { opacity: 0; }
     }
 
-    /* ===== 环境漂浮爱心 ===== */
+    /* ===== 背景缓慢上浮的爱心 ===== */
     .float {
       position: absolute;
       bottom: -8vh;
@@ -148,32 +178,17 @@
       100% { transform: translate3d(var(--sway), -118vh, 0) rotate(var(--rot)) scale(1.15); opacity: 0; }
     }
 
-    /* ===== 点击迸发的小爱心 ===== */
-    .spark {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      pointer-events: none;
-      will-change: transform, opacity;
-      text-shadow: 0 0 10px currentColor;
-      animation: burst var(--dur) cubic-bezier(.2, .7, .25, 1) forwards;
-    }
-    @keyframes burst {
-      0%   { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(0deg); }
-      15%  { opacity: 1; }
-      100% {
-        opacity: 0;
-        transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy)))
-                   scale(1.15) rotate(var(--rot));
-      }
-    }
-
     @media (prefers-reduced-motion: reduce) {
-      .orb, .heart, .float { animation: none !important; }
+      .orb, .beat, .float { animation: none !important; }
       .hint { animation: none; opacity: .55; }
     }
   </style>
 </head>
 <body>
+  <nav class="nav">
+    <a class="nav-link" href="images.html">相册 <span aria-hidden="true">›</span></a>
+  </nav>
+
   <div class="bg" aria-hidden="true">
     <span class="orb orb-1"></span>
     <span class="orb orb-2"></span>
@@ -184,80 +199,43 @@
   <main class="scene">
     <h1 class="title" aria-label="郑程程 ❤ 刘青">
       <span class="name">郑程程</span>
-      <span class="heart" aria-hidden="true">❤</span>
+      <span class="beat" aria-hidden="true">❤</span>
       <span class="name">刘青</span>
     </h1>
     <p class="hint">轻触屏幕</p>
   </main>
 
-  <div class="sparks" id="sparks" aria-hidden="true"></div>
-
   <script>
     (function () {
-      var sparks = document.getElementById('sparks');
-      var ambient = document.getElementById('ambient');
-      var hint = document.querySelector('.hint');
       var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      var COLORS = ['#ff3b6b', '#ff6f96', '#ff9ebb', '#ff4d7d', '#ffd1de', '#ff2d55'];
-
-      function rand(min, max) { return min + Math.random() * (max - min); }
-      function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
-
+      // 点击时让"轻触屏幕"提示立即消失
+      // 注意：love.js 会接管 window.onclick，并先调用这里的函数，再生成爱心
+      var hint = document.querySelector('.hint');
       var hintGone = false;
-      function hideHint() {
+      window.onclick = function () {
         if (!hint || hintGone) return;
         hintGone = true;
         hint.style.animation = 'none';
         hint.style.opacity = '0';
-      }
+      };
 
-      // 在 (x, y) 处迸发 count 个爱心
-      function spawn(x, y, count) {
-        for (var i = 0; i < count; i++) {
-          var el = document.createElement('span');
-          el.className = 'spark';
-          el.textContent = '❤';
-
-          var angle = Math.random() * Math.PI * 2;
-          var dist = rand(26, 120);
-
-          el.style.left = x + 'px';
-          el.style.top = y + 'px';
-          el.style.fontSize = rand(12, 30).toFixed(1) + 'px';
-          el.style.color = pick(COLORS);
-          el.style.setProperty('--dx', (Math.cos(angle) * dist).toFixed(1) + 'px');
-          el.style.setProperty('--dy', (Math.sin(angle) * dist - rand(20, 70)).toFixed(1) + 'px');
-          el.style.setProperty('--rot', rand(-80, 80).toFixed(0) + 'deg');
-          el.style.setProperty('--dur', rand(650, 1200).toFixed(0) + 'ms');
-
-          sparks.appendChild(el);
-          el.addEventListener('animationend', function () { el.remove(); }, { once: true });
-        }
-      }
-
-      // 点击 / 触摸
-      var lastSpawn = 0;
-      window.addEventListener('pointerdown', function (e) {
-        hideHint();
-        if (e.button !== undefined && e.button !== 0) return;
-        var now = performance.now();
-        if (now - lastSpawn < 60) return; // 防止长按疯狂生成
-        lastSpawn = now;
-        spawn(e.clientX, e.clientY, reduceMotion ? 5 : 9);
-      }, { passive: true });
-
-      // 键盘也能触发（无障碍）
+      // 键盘回车/空格也能触发爱心（派发一次点击到屏幕中心）
       window.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          hideHint();
-          spawn(window.innerWidth / 2, window.innerHeight / 2, 12);
+          document.body.dispatchEvent(new MouseEvent('click', {
+            bubbles: true,
+            clientX: window.innerWidth / 2,
+            clientY: window.innerHeight / 2
+          }));
         }
       });
 
       // 背景缓慢上浮的爱心
       if (!reduceMotion) {
+        var ambient = document.getElementById('ambient');
+        function rand(min, max) { return min + Math.random() * (max - min); }
         for (var i = 0; i < 16; i++) {
           var s = document.createElement('span');
           s.className = 'float';
@@ -274,5 +252,8 @@
       }
     })();
   </script>
+
+  <!-- 点击爱心特效（经典 love.js） -->
+  <script src="js/love.js"></script>
 </body>
 </html>
