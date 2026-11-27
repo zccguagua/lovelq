@@ -305,8 +305,6 @@
     .mascot {
       position: absolute;
       bottom: max(8px, env(safe-area-inset-bottom));
-      /* 桌面最大 200px，手机按屏宽缩到 80px 左右，避免左右图挤在一起 */
-      width: clamp(80px, 22vw, 200px);
       height: auto;
       opacity: .95;
       filter: drop-shadow(0 10px 26px rgba(0, 0, 0, .45));
@@ -315,8 +313,11 @@
       -webkit-user-drag: none;
       animation: mascotIn .9s cubic-bezier(.2, .7, .2, 1) both;
     }
-    .mascot-left  { left:  max(8px, env(safe-area-inset-left)); }
-    .mascot-right { right: max(8px, env(safe-area-inset-right)); }
+    /* 宽度 = 屏宽的百分比，并加上下界和上界：
+       左图约 30vw（大屏封顶 400px），右图约 20vw（封顶 280px），
+       手机上两者分别约 112px / 75px，不会挤到一起。 */
+    .mascot-left  { left:  max(8px, env(safe-area-inset-left));  width: clamp(96px, 30vw, 400px); }
+    .mascot-right { right: max(8px, env(safe-area-inset-right)); width: clamp(72px, 20vw, 280px); }
     @keyframes mascotIn {
       from { opacity: 0; transform: translateY(26px) scale(.94); }
       to   { opacity: .95; transform: none; }
