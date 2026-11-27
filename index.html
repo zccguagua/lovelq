@@ -33,6 +33,67 @@
       touch-action: manipulation;
     }
 
+    /* ===== 左上角：背景音乐 ===== */
+    .music {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      z-index: 30;
+    }
+    .music-btn {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      padding: 0;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      background: rgba(20, 10, 18, .45);
+      border: 1px solid rgba(255, 255, 255, .16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: border-color .2s ease, box-shadow .2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .music-btn:hover {
+      border-color: rgba(255, 120, 160, .6);
+      box-shadow: 0 0 24px rgba(255, 60, 110, .25);
+    }
+    .music-btn:focus-visible {
+      outline: 2px solid rgba(255, 120, 160, .7);
+      outline-offset: 2px;
+    }
+    .music-disc {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, .22);
+      background: repeating-radial-gradient(
+        circle at 50% 50%,
+        #1a0d16 0 2px,
+        #2a1524 2px 4px
+      );
+      animation: spin 3.6s linear infinite;
+      animation-play-state: paused;
+    }
+    .music-btn.is-playing .music-disc {
+      animation-play-state: running;
+      border-color: rgba(255, 150, 185, .55);
+      box-shadow: 0 0 16px rgba(255, 60, 110, .45);
+    }
+    .music-note {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      color: #ffd9e6;
+      text-shadow: 0 0 8px rgba(255, 60, 110, .9);
+      pointer-events: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
     /* ===== 右上角入口 ===== */
     .nav {
       position: fixed;
@@ -61,6 +122,19 @@
       border-color: rgba(255, 120, 160, .6);
       box-shadow: 0 0 24px rgba(255, 60, 110, .25);
     }
+
+    /* ===== 相册浮层（iframe，保证音乐不断） ===== */
+    .gallery-frame {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      z-index: 20;
+      background: #08050d;
+      animation: frameIn .35s ease both;
+    }
+    @keyframes frameIn { from { opacity: 0; } to { opacity: 1; } }
 
     /* ===== 分层容器 ===== */
     .bg, .ambient {
@@ -125,7 +199,7 @@
       filter: drop-shadow(0 4px 24px rgba(255, 90, 140, .35));
     }
 
-    /* 标题里的爱心（注意：不要用 .heart，避免和 love.js 的点击爱心样式冲突） */
+    /* 标题里的爱心（不要用 .heart，避免和点击爱心样式冲突） */
     .beat {
       display: inline-block;
       font-size: .82em;
@@ -179,14 +253,27 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .orb, .beat, .float { animation: none !important; }
+      .orb, .beat, .float, .music-disc { animation: none !important; }
       .hint { animation: none; opacity: .55; }
+      .gallery-frame { animation: none; }
     }
   </style>
 </head>
 <body>
+  <!-- 背景音乐（循环） -->
+  <audio id="bgm" src="https://zccai.dpdns.org/music/zouzou_lironghao.m4a" loop preload="auto"></audio>
+
+  <!-- 左上角：音乐转圈图标（点击暂停/播放） -->
+  <div class="music">
+    <button class="music-btn" id="musicBtn" type="button"
+            aria-label="播放背景音乐" aria-pressed="false" title="播放 / 暂停背景音乐">
+      <span class="music-disc" aria-hidden="true"></span>
+      <span class="music-note" aria-hidden="true">♪</span>
+    </button>
+  </div>
+
   <nav class="nav">
-    <a class="nav-link" href="images.html">相册 <span aria-hidden="true">›</span></a>
+    <a class="nav-link" id="galleryLink" href="images.html">相册 <span aria-hidden="true">›</span></a>
   </nav>
 
   <div class="bg" aria-hidden="true">
@@ -209,30 +296,137 @@
     (function () {
       var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      // 点击时让"轻触屏幕"提示立即消失
-      // 注意：love.js 会接管 window.onclick，并先调用这里的函数，再生成爱心
+      /* ---------- 轻触提示 ---------- */
       var hint = document.querySelector('.hint');
       var hintGone = false;
-      window.onclick = function () {
+      function hideHint() {
         if (!hint || hintGone) return;
         hintGone = true;
         hint.style.animation = 'none';
         hint.style.opacity = '0';
-      };
+      }
+      window.addEventListener('pointerdown', hideHint, { passive: true });
 
-      // 键盘回车/空格也能触发爱心（派发一次点击到屏幕中心）
+      /* ---------- 键盘触发爱心 ---------- */
       window.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          document.body.dispatchEvent(new MouseEvent('click', {
-            bubbles: true,
-            clientX: window.innerWidth / 2,
-            clientY: window.innerHeight / 2
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        hideHint();
+        var x = window.innerWidth / 2;
+        var y = window.innerHeight / 2;
+        try {
+          window.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerType: 'mouse', button: 0,
+            clientX: x, clientY: y
+          }));
+        } catch (err) {
+          window.dispatchEvent(new MouseEvent('mousedown', {
+            bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y
           }));
         }
       });
 
-      // 背景缓慢上浮的爱心
+      /* ---------- 背景音乐 ---------- */
+      var bgm = document.getElementById('bgm');
+      var musicBtn = document.getElementById('musicBtn');
+
+      function setMusicUI(playing) {
+        musicBtn.classList.toggle('is-playing', playing);
+        musicBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+        musicBtn.setAttribute('aria-label', playing ? '暂停背景音乐' : '播放背景音乐');
+      }
+
+      var kickBound = true;
+      function cleanupKick() {
+        if (!kickBound) return;
+        kickBound = false;
+        window.removeEventListener('pointerdown', kick);
+        window.removeEventListener('keydown', kick);
+      }
+
+      function playMusic() {
+        var p = bgm.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function () { setMusicUI(true); cleanupKick(); })
+           .catch(function () { setMusicUI(false); });
+        } else {
+          setMusicUI(!bgm.paused);
+        }
+      }
+
+      // 浏览器默认禁止带声音自动播放：先尝试，失败则等第一次交互
+      function kick(e) {
+        if (e && e.target && e.target.closest && e.target.closest('.music-btn')) return;
+        if (bgm.paused) playMusic();
+      }
+      window.addEventListener('pointerdown', kick, { passive: true });
+      window.addEventListener('keydown', kick);
+      bgm.addEventListener('play', cleanupKick);
+
+      musicBtn.addEventListener('click', function (e) {
+        e.stopPropagation();          // 不触发点击爱心
+        if (bgm.paused) playMusic();
+        else bgm.pause();
+      });
+
+      bgm.addEventListener('play', function () { setMusicUI(true); });
+      bgm.addEventListener('pause', function () { setMusicUI(false); });
+
+      setMusicUI(false);
+      playMusic();
+
+      /* ---------- 相册浮层（iframe，音乐不中断） ---------- */
+      var galleryLink = document.getElementById('galleryLink');
+      var galleryFrame = null;
+
+      function openGallery(initial) {
+        if (galleryFrame) return;
+        galleryFrame = document.createElement('iframe');
+        galleryFrame.className = 'gallery-frame';
+        galleryFrame.src = 'images.html?embed=1';
+        galleryFrame.title = '相册';
+        document.body.appendChild(galleryFrame);
+
+        if (location.hash !== '#images') {
+          var state = { gallery: true, pushed: !initial };
+          if (initial) history.replaceState(state, '', '#images');
+          else history.pushState(state, '', '#images');
+        }
+        hideHint();
+      }
+
+      function closeGallery(fromPop) {
+        if (galleryFrame) {
+          galleryFrame.remove();
+          galleryFrame = null;
+        }
+        if (!fromPop && location.hash === '#images') {
+          if (history.state && history.state.gallery && history.state.pushed) history.back();
+          else history.replaceState(null, '', location.pathname + location.search);
+        }
+      }
+
+      galleryLink.addEventListener('click', function (e) {
+        e.preventDefault();
+        openGallery(false);
+      });
+
+      window.addEventListener('message', function (e) {
+        if (e.data && e.data.type === 'lovelq:close-gallery') closeGallery(false);
+      });
+
+      window.addEventListener('popstate', function () {
+        if (location.hash === '#images') openGallery(true);
+        else if (galleryFrame) { galleryFrame.remove(); galleryFrame = null; }
+      });
+
+      window.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && galleryFrame) closeGallery(false);
+      });
+
+      if (location.hash === '#images') openGallery(true);
+
+      /* ---------- 背景漂浮爱心 ---------- */
       if (!reduceMotion) {
         var ambient = document.getElementById('ambient');
         function rand(min, max) { return min + Math.random() * (max - min); }
@@ -253,7 +447,6 @@
     })();
   </script>
 
-  <!-- 点击爱心特效（经典 love.js） -->
   <script src="js/love.js"></script>
 </body>
 </html>

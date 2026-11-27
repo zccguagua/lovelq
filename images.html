@@ -59,6 +59,7 @@
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       transition: all .2s ease;
+      margin-left: auto;
     }
     .back:hover { color: #fff; border-color: rgba(255, 120, 160, .6); }
     .counter {
@@ -66,6 +67,7 @@
       letter-spacing: .12em;
       color: rgba(255, 220, 235, .4);
     }
+    .embed-mode .counter { display: none !important; }
 
     /* ===== 内容区 ===== */
     .main {
@@ -204,8 +206,8 @@
 <body>
   <div class="page">
     <header class="topbar">
-      <a class="back" href="index.html">&larr; 返回</a>
       <span class="counter" id="counter"></span>
+      <a class="back" href="index.html">&larr; 返回</a>
     </header>
 
     <main class="main">
@@ -230,6 +232,23 @@
 
   <script>
     (function () {
+      /* ---------- 内嵌模式：从首页“相册”浮层打开 ---------- */
+      var embedded = /[?&]embed=1(?:&|$)/.test(location.search);
+      if (embedded) {
+        document.body.classList.add('embed-mode');
+        var backLink = document.querySelector('.back');
+        if (backLink) {
+          backLink.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            if (window.parent && window.parent !== window) {
+              window.parent.postMessage({ type: 'lovelq:close-gallery' }, '*');
+            } else {
+              location.href = 'index.html';
+            }
+          });
+        }
+      }
+
       var IMAGES = window.PHOTOS || [];
       var INTERVAL = 4500;              // 自动轮播间隔（毫秒）
       var EFFECTS = ['fade', 'slide', 'zoom', 'flip', 'blur', 'cube'];
