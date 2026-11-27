@@ -64,35 +64,77 @@
       outline: 2px solid rgba(255, 120, 160, .7);
       outline-offset: 2px;
     }
+    /* 唱片：真正旋转的是这一层。
+       原来只有同心圆纹路（径向对称），转 360° 和静止一模一样，所以看着像没转。
+       现在叠加了一层锥形反光，高光会扫过；中间的 ♪ 也放进唱片里，跟着一起转。 */
     .music-disc {
-      width: 28px;
-      height: 28px;
+      position: relative;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, .22);
-      background: repeating-radial-gradient(
-        circle at 50% 50%,
-        #1a0d16 0 2px,
-        #2a1524 2px 4px
-      );
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, .2);
+      background:
+        conic-gradient(from 0deg,
+          rgba(255, 255, 255, .34) 0deg,
+          rgba(255, 255, 255, 0) 70deg,
+          rgba(255, 255, 255, 0) 190deg,
+          rgba(255, 150, 190, .24) 255deg,
+          rgba(255, 255, 255, 0) 320deg,
+          rgba(255, 255, 255, .34) 360deg),
+        repeating-radial-gradient(circle at 50% 50%,
+          #1a0d16 0 2px,
+          #2a1524 2px 4px);
       animation: spin 3.6s linear infinite;
       animation-play-state: paused;
+      transition: box-shadow .25s ease, border-color .25s ease, filter .25s ease;
     }
-    .music-btn.is-playing .music-disc {
-      animation-play-state: running;
-      border-color: rgba(255, 150, 185, .55);
-      box-shadow: 0 0 16px rgba(255, 60, 110, .45);
-    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 唱片中央的音符（随唱片一起转） */
     .music-note {
+      font-size: 13px;
+      line-height: 1;
+      color: #ffd9e6;
+      text-shadow: 0 0 8px rgba(255, 60, 110, .9);
+      transition: opacity .2s ease;
+    }
+
+    /* 暂停时压在最上面的播放三角（不随唱片转，永远正着） */
+    .music-play {
       position: absolute;
       inset: 0;
       display: grid;
       place-items: center;
-      font-size: 13px;
-      color: #ffd9e6;
-      text-shadow: 0 0 8px rgba(255, 60, 110, .9);
+      opacity: 0;
       pointer-events: none;
+      transition: opacity .2s ease;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    .music-play::before {
+      content: "";
+      width: 0;
+      height: 0;
+      margin-left: 2px;
+      border-style: solid;
+      border-width: 6px 0 6px 10px;
+      border-color: transparent transparent transparent #ffd9e6;
+      filter: drop-shadow(0 0 6px rgba(255, 60, 110, .85));
+    }
+
+    /* 播放中：转起来 + 粉色光晕 */
+    .music-btn.is-playing .music-disc {
+      animation-play-state: running;
+      border-color: rgba(255, 150, 185, .55);
+      box-shadow: 0 0 18px rgba(255, 60, 110, .45);
+    }
+
+    /* 未播放 / 暂停：不转、压暗，音符淡出、播放三角淡入 */
+    .music-btn:not(.is-playing) .music-disc {
+      filter: saturate(.55) brightness(.8);
+    }
+    .music-btn:not(.is-playing) .music-note { opacity: 0; }
+    .music-btn:not(.is-playing) .music-play { opacity: 1; }
 
     /* ===== 右上角入口 ===== */
     .nav {
@@ -185,7 +227,7 @@
       justify-content: center;
       gap: clamp(6px, 1.6vw, 18px);
       white-space: nowrap;
-      font-size: clamp(2rem, 11.5vw, 6.5rem);
+      font-size: clamp(1.25rem, 6.5vw, 3.75rem);
       font-weight: 800;
       letter-spacing: .02em;
       line-height: 1.15;
@@ -252,9 +294,38 @@
       100% { transform: translate3d(var(--sway), -118vh, 0) rotate(var(--rot)) scale(1.15); opacity: 0; }
     }
 
+    /* ===== 左下 / 右下角固定小图 ===== */
+    .mascots {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .mascot {
+      position: absolute;
+      bottom: max(8px, env(safe-area-inset-bottom));
+      /* 桌面最大 200px，手机按屏宽缩到 80px 左右，避免左右图挤在一起 */
+      width: clamp(80px, 22vw, 200px);
+      height: auto;
+      opacity: .95;
+      filter: drop-shadow(0 10px 26px rgba(0, 0, 0, .45));
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-user-drag: none;
+      animation: mascotIn .9s cubic-bezier(.2, .7, .2, 1) both;
+    }
+    .mascot-left  { left:  max(8px, env(safe-area-inset-left)); }
+    .mascot-right { right: max(8px, env(safe-area-inset-right)); }
+    @keyframes mascotIn {
+      from { opacity: 0; transform: translateY(26px) scale(.94); }
+      to   { opacity: .95; transform: none; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .orb, .beat, .float, .music-disc { animation: none !important; }
       .hint { animation: none; opacity: .55; }
+      .mascot { animation: none !important; opacity: .95; }
       .gallery-frame { animation: none; }
     }
   </style>
@@ -266,9 +337,11 @@
   <!-- 左上角：音乐转圈图标（点击暂停/播放） -->
   <div class="music">
     <button class="music-btn" id="musicBtn" type="button"
-            aria-label="播放背景音乐" aria-pressed="false" title="播放 / 暂停背景音乐">
-      <span class="music-disc" aria-hidden="true"></span>
-      <span class="music-note" aria-hidden="true">♪</span>
+            aria-label="播放背景音乐" aria-pressed="false" title="点击播放">
+      <span class="music-disc" aria-hidden="true">
+        <span class="music-note">♪</span>
+      </span>
+      <span class="music-play" aria-hidden="true"></span>
     </button>
   </div>
 
@@ -282,6 +355,12 @@
   </div>
 
   <div class="ambient" id="ambient" aria-hidden="true"></div>
+
+  <!-- 左下 / 右下角固定小图 -->
+  <div class="mascots" aria-hidden="true">
+    <img class="mascot mascot-left" src="image/haimianbaobao.png" alt="" decoding="async" />
+    <img class="mascot mascot-right" src="image/xiaowo.png" alt="" decoding="async" />
+  </div>
 
   <main class="scene">
     <h1 class="title" aria-label="郑程程 ❤ 刘青">
@@ -334,6 +413,7 @@
         musicBtn.classList.toggle('is-playing', playing);
         musicBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
         musicBtn.setAttribute('aria-label', playing ? '暂停背景音乐' : '播放背景音乐');
+        musicBtn.setAttribute('title', playing ? '点击暂停' : '点击播放');
       }
 
       var kickBound = true;
