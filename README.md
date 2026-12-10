@@ -8,6 +8,9 @@
 - 背景还有缓慢上浮的淡爱心；键盘 `Enter` / `空格` 也能触发
 - 标题下方有纪念日计时（默认从 2026-10-01 起算，文案会自动写「已经过去 / 还有」）
 - 首页右上角「相册」以浮层方式打开图片页：音乐不会中断
+- 首页右上角「菜谱」在新标签页打开外部菜谱站（对方设了 `X-Frame-Options: SAMEORIGIN`，无法用 iframe 内嵌）
+- 首页右上角「zlib」在新标签页打开 `https://getzlib.com/`（Z-Library 入口导航站，未做内嵌）
+- 首页右上角「人生指南」以浮层内嵌外部站点（`https://eternity4719.github.io/HowToLiveBetter/`，无 `X-Frame-Options`，可内嵌），右上角有「返回」按钮，音乐不中断
 - 左下 / 右下角固定两张小图（`image/haimianbaobao.png`、`image/xiaowo.png`），宽度按屏宽百分比自适应：左侧约 30vw（封顶 400px），右侧约 20vw（封顶 280px）
 - 响应式，适配手机与桌面
 

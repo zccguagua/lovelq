@@ -155,11 +155,15 @@
       top: max(16px, env(safe-area-inset-top));
       right: max(16px, env(safe-area-inset-right));
       z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .nav-link {
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      white-space: nowrap;
       padding: 9px 16px;
       border-radius: 999px;
       font-size: 13px;
@@ -176,6 +180,46 @@
       color: #fff;
       border-color: rgba(255, 120, 160, .6);
       box-shadow: 0 0 24px rgba(255, 60, 110, .25);
+    }
+
+    /* 外链浮层的返回按钮：浮在 iframe 上层（对方页面里塞不进我们的按钮） */
+    .panel-back {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: max(16px, env(safe-area-inset-right));
+      z-index: 31;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      letter-spacing: .12em;
+      color: #ffd9e6;
+      cursor: pointer;
+      background: rgba(20, 10, 18, .66);
+      border: 1px solid rgba(255, 255, 255, .18);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: border-color .2s ease, box-shadow .2s ease, color .2s ease;
+    }
+    .panel-back:hover {
+      color: #fff;
+      border-color: rgba(255, 120, 160, .6);
+      box-shadow: 0 0 24px rgba(255, 60, 110, .25);
+    }
+    /* display 自己写了 inline-flex，hidden 属性会失效，必须单独补回来 */
+    .panel-back[hidden] { display: none; }
+
+    /* 入口变多以后，窄屏需要收缩，否则会横向溢出/撞到左上角音乐图标 */
+    @media (max-width: 560px) {
+      .nav { gap: 6px; }
+      .nav-link { padding: 7px 11px; font-size: 12px; letter-spacing: .04em; }
+    }
+    @media (max-width: 430px) {
+      .nav-link { padding: 7px 10px; }
+      /* 手机上去掉箭头图标，四个入口才放得下 */
+      .nav-link span { display: none; }
     }
 
     /* ===== 相册浮层（iframe，保证音乐不断） ===== */
@@ -381,7 +425,13 @@
 
   <nav class="nav">
     <a class="nav-link" id="galleryLink" href="images.html">相册 <span aria-hidden="true">›</span></a>
+    <a class="nav-link" id="guideLink" href="#guide">人生指南 <span aria-hidden="true">›</span></a>
+    <a class="nav-link" href="https://howtocook.aiursoft.com/" target="_blank" rel="noopener noreferrer">菜谱 <span aria-hidden="true">↗</span></a>
+    <a class="nav-link" href="https://getzlib.com/" target="_blank" rel="noopener noreferrer">zlib <span aria-hidden="true">↗</span></a>
   </nav>
+
+  <!-- 外链浮层的返回按钮（只在外部页面面板里显示） -->
+  <button class="panel-back" id="panelBack" type="button" aria-label="返回首页" hidden>‹ 返回</button>
 
   <div class="bg" aria-hidden="true">
     <span class="orb orb-1"></span>
@@ -493,56 +543,95 @@
       setMusicUI(false);
       playMusic();
 
-      /* ---------- 相册浮层（iframe，音乐不中断） ---------- */
-      var galleryLink = document.getElementById('galleryLink');
-      var galleryFrame = null;
+      /* ---------- 全屏浮层（iframe，音乐不中断） ---------- */
+      // key 就是 URL hash 名；external 为 true 表示外部站点，需要在最上层浮一个返回按钮
+      var PANELS = {
+        images: { src: 'images.html?embed=1', title: '相册' },
+        guide:  { src: 'https://eternity4719.github.io/HowToLiveBetter/', title: '人生指南', external: true }
+      };
 
-      function openGallery(initial) {
-        if (galleryFrame) return;
-        galleryFrame = document.createElement('iframe');
-        galleryFrame.className = 'gallery-frame';
-        galleryFrame.src = 'images.html?embed=1';
-        galleryFrame.title = '相册';
-        document.body.appendChild(galleryFrame);
+      var activeName = null;
+      var activeFrame = null;
+      var backBtn = document.getElementById('panelBack');
 
-        if (location.hash !== '#images') {
-          var state = { gallery: true, pushed: !initial };
-          if (initial) history.replaceState(state, '', '#images');
-          else history.pushState(state, '', '#images');
+      function openPanel(name, initial) {
+        if (activeFrame || !PANELS[name]) return;
+        var p = PANELS[name];
+
+        var frame = document.createElement('iframe');
+        frame.className = 'gallery-frame';
+        frame.src = p.src;
+        frame.title = p.title;
+        document.body.appendChild(frame);
+
+        activeName = name;
+        activeFrame = frame;
+        backBtn.hidden = !p.external;
+
+        if (location.hash !== '#' + name) {
+          var state = { panel: name, pushed: !initial };
+          if (initial) history.replaceState(state, '', '#' + name);
+          else history.pushState(state, '', '#' + name);
         }
         hideHint();
       }
 
-      function closeGallery(fromPop) {
-        if (galleryFrame) {
-          galleryFrame.remove();
-          galleryFrame = null;
+      function closePanel(fromPop) {
+        if (activeFrame) {
+          activeFrame.remove();
+          activeFrame = null;
         }
-        if (!fromPop && location.hash === '#images') {
-          if (history.state && history.state.gallery && history.state.pushed) history.back();
+        var name = activeName;
+        activeName = null;
+        backBtn.hidden = true;
+
+        if (!fromPop && name && location.hash === '#' + name) {
+          if (history.state && history.state.panel === name && history.state.pushed) history.back();
           else history.replaceState(null, '', location.pathname + location.search);
         }
       }
 
+      function panelFromHash() {
+        var name = location.hash.replace(/^#/, '');
+        return PANELS[name] ? name : null;
+      }
+
+      var galleryLink = document.getElementById('galleryLink');
+      var guideLink = document.getElementById('guideLink');
+
       galleryLink.addEventListener('click', function (e) {
         e.preventDefault();
-        openGallery(false);
+        openPanel('images', false);
+      });
+      guideLink.addEventListener('click', function (e) {
+        e.preventDefault();
+        openPanel('guide', false);
       });
 
+      backBtn.addEventListener('click', function () { closePanel(false); });
+
       window.addEventListener('message', function (e) {
-        if (e.data && e.data.type === 'lovelq:close-gallery') closeGallery(false);
+        if (e.data && e.data.type === 'lovelq:close-gallery') closePanel(false);
       });
 
       window.addEventListener('popstate', function () {
-        if (location.hash === '#images') openGallery(true);
-        else if (galleryFrame) { galleryFrame.remove(); galleryFrame = null; }
+        var name = panelFromHash();
+        if (name && !activeFrame) {
+          openPanel(name, true);
+        } else if (!name && activeFrame) {
+          activeFrame.remove();
+          activeFrame = null;
+          activeName = null;
+          backBtn.hidden = true;
+        }
       });
 
       window.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && galleryFrame) closeGallery(false);
+        if (e.key === 'Escape' && activeFrame) closePanel(false);
       });
 
-      if (location.hash === '#images') openGallery(true);
+      var initialPanel = panelFromHash();
+      if (initialPanel) openPanel(initialPanel, true);
 
       /* ---------- 纪念日计时 ---------- */
       // 想改日期就改这一行（month 写 1-12，不用减一）
