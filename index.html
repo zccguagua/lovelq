@@ -61,7 +61,8 @@
       border-radius: 50%;
       display: grid;
       place-items: center;
-      cursor: pointer;
+      cursor: grab;
+      touch-action: none;   /* 手机上从图标开始拖时不要滚动页面 */
       background: rgba(20, 10, 18, .45);
       border: 1px solid rgba(255, 255, 255, .16);
       backdrop-filter: blur(10px);
@@ -148,6 +149,11 @@
     }
     .music-btn:not(.is-playing) .music-note { opacity: 0; }
     .music-btn:not(.is-playing) .music-play { opacity: 1; }
+
+    .music.dragging .music-btn {
+      cursor: grabbing;
+      border-color: rgba(255, 120, 160, .7);
+    }
 
     /* ===== 右上角入口 ===== */
     .nav {
@@ -298,6 +304,81 @@
       filter: drop-shadow(0 4px 24px rgba(255, 90, 140, .35));
     }
 
+    /* ===== 标题遮罩：进入时盖住标题，点击后粒子散开 ===== */
+    .title-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .title-mask {
+      position: absolute;
+      inset: -14px -22px;
+      padding: 0;
+      appearance: none;
+      -webkit-appearance: none;
+      font: inherit;
+      cursor: pointer;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 210, 228, .22);
+      /* 半透明 + 背景模糊：能看出下面有东西，但看不清写的是什么 */
+      background: rgba(28, 12, 22, .58);
+      backdrop-filter: blur(9px) saturate(1.15);
+      -webkit-backdrop-filter: blur(9px) saturate(1.15);
+      box-shadow:
+        0 16px 50px rgba(0, 0, 0, .4),
+        inset 0 0 40px rgba(255, 80, 130, .08);
+      /* .scene 设了 pointer-events: none，这里必须显式打开才能点击 */
+      pointer-events: auto;
+      z-index: 3;
+      animation: maskIn .55s ease .3s both;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @keyframes maskIn {
+      from { opacity: 0; transform: scale(.96); }
+      to   { opacity: 1; transform: none; }
+    }
+    .title-mask:focus-visible {
+      outline: 2px solid rgba(255, 120, 160, .7);
+      outline-offset: 3px;
+    }
+
+    /* 遮罩上方点两下、再停一会的手指 */
+    .title-finger {
+      position: absolute;
+      left: 0;
+      right: 0;
+      /* 遮罩往上多占了 14px，所以手指要再抬高一些，不然会压在遮罩边上 */
+      bottom: calc(100% + 20px);
+      margin: 0 auto;
+      width: clamp(34px, 9vw, 52px);
+      height: auto;
+      /* 手指本身也能点，不然点它没反应会有点怪 */
+      pointer-events: auto;
+      cursor: pointer;
+      filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .55));
+      z-index: 4;
+      will-change: transform;
+      animation: fingerTap 3.4s cubic-bezier(.4, 0, .3, 1) infinite;
+    }
+    /* 0~1.3s 内点两下，剩下时间静止到 3.4s，循环就是“点两下 → 停一会” */
+    @keyframes fingerTap {
+      0%   { transform: translateY(-6px); }
+      8%   { transform: translateY(14px); }
+      18%  { transform: translateY(-6px); }
+      28%  { transform: translateY(14px); }
+      38%  { transform: translateY(-6px); }
+      100% { transform: translateY(-6px); }
+    }
+
+    /* 遮罩散开时的粒子 */
+    .mask-particle {
+      position: fixed;
+      pointer-events: none;
+      z-index: 25;
+      will-change: transform, opacity;
+    }
+
     /* 标题里的爱心（不要用 .heart，避免和点击爱心样式冲突） */
     .beat {
       display: inline-block;
@@ -401,12 +482,14 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .orb, .beat, .float, .music-disc { animation: none !important; }
+      .orb, .beat, .float, .music-disc, .title-finger, .title-mask { animation: none !important; }
       .hint { animation: none; opacity: .55; }
       .mascot { animation: none !important; opacity: .95; }
       .gallery-frame { animation: none; }
     }
   </style>
+  <!-- 万一把 JS 关了，直接显示文字，不让标题被永久遮住 -->
+  <noscript><style>.title-mask, .title-finger { display: none !important; }</style></noscript>
 </head>
 <body>
   <!-- 背景音乐（循环） -->
@@ -447,11 +530,16 @@
   </div>
 
   <main class="scene">
-    <h1 class="title" aria-label="郑程程 ❤ 刘青">
-      <span class="name">郑程程</span>
-      <span class="beat" aria-hidden="true">❤</span>
-      <span class="name">刘青</span>
-    </h1>
+    <div class="title-wrap">
+      <h1 class="title" aria-label="郑程程 ❤ 刘青">
+        <span class="name">郑程程</span>
+        <span class="beat" aria-hidden="true">❤</span>
+        <span class="name">刘青</span>
+      </h1>
+      <img class="title-finger" id="titleFinger" src="image/finger_down.png" alt=""
+           aria-hidden="true" decoding="async" />
+      <button class="title-mask" id="titleMask" type="button" aria-label="点击揭开文字"></button>
+    </div>
     <p class="hint">轻触屏幕</p>
     <p class="since" id="since">
       <span class="since-label" id="sinceLabel"></span>
@@ -542,6 +630,112 @@
 
       setMusicUI(false);
       playMusic();
+
+      /* ---------- 音乐图标：可自由拖动，松手吸附回左边 ---------- */
+      (function () {
+        var wrap = document.querySelector('.music');
+        if (!wrap) return;
+
+        var MARGIN = 16;
+        var dragging = false;
+        var moved = false;
+        var startX = 0, startY = 0, startLeft = 0, startTop = 0;
+        var boxW = 0, boxH = 0;
+
+        function clamp(v, min, max) {
+          return max < min ? min : Math.max(min, Math.min(max, v));
+        }
+
+        wrap.addEventListener('pointerdown', function (e) {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+          var r = wrap.getBoundingClientRect();
+          boxW = r.width;
+          boxH = r.height;
+          startX = e.clientX;
+          startY = e.clientY;
+          startLeft = r.left;
+          startTop = r.top;
+          dragging = true;
+          moved = false;
+
+          wrap.style.transition = 'none';
+          wrap.style.left = startLeft + 'px';
+          wrap.style.top = startTop + 'px';
+
+          if (wrap.setPointerCapture) {
+            try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+        });
+
+        wrap.addEventListener('pointermove', function (e) {
+          if (!dragging) return;
+
+          var dx = e.clientX - startX;
+          var dy = e.clientY - startY;
+
+          if (!moved) {
+            // 移动超过 6px 才算拖拽，避免手抖影响点击
+            if (Math.abs(dx) + Math.abs(dy) < 6) return;
+            moved = true;
+            wrap.classList.add('dragging');
+            wrap.style.transform = 'scale(1.08)';
+            wrap.style.zIndex = '40';
+          }
+
+          wrap.style.left = clamp(startLeft + dx, MARGIN, window.innerWidth - boxW - MARGIN) + 'px';
+          wrap.style.top  = clamp(startTop + dy, MARGIN, window.innerHeight - boxH - MARGIN) + 'px';
+        });
+
+        function endDrag() {
+          if (!dragging) return;
+          dragging = false;
+
+          // 只是点了一下，位置不动，还原内联样式
+          if (!moved) {
+            wrap.style.transition = '';
+            wrap.style.left = '';
+            wrap.style.top = '';
+            return;
+          }
+
+          var top = parseFloat(wrap.style.top) || MARGIN;
+
+          wrap.classList.remove('dragging');
+          wrap.style.transition =
+            'left .42s cubic-bezier(.34, 1.3, .5, 1), ' +
+            'top .42s cubic-bezier(.34, 1.3, .5, 1), ' +
+            'transform .2s ease';
+          wrap.style.transform = '';
+          // left 交还给 CSS（max(16px, env(safe-area-inset-left))），这就是“吸附到最左边”
+          wrap.style.left = '';
+          wrap.style.top = clamp(top, MARGIN, window.innerHeight - boxH - MARGIN) + 'px';
+
+          setTimeout(function () {
+            wrap.style.transition = '';
+            wrap.style.zIndex = '';
+          }, 460);
+        }
+
+        wrap.addEventListener('pointerup', endDrag);
+        wrap.addEventListener('pointercancel', endDrag);
+
+        // 拖过之后不要误触发播放/暂停（父节点捕获阶段先拦下来）
+        wrap.addEventListener('click', function (e) {
+          if (!moved) return;
+          e.stopPropagation();
+          e.preventDefault();
+        }, true);
+
+        // 窗口变小 / 旋转屏幕时，别把图标留在视口外
+        window.addEventListener('resize', function () {
+          if (dragging || !wrap.style.top) return;
+          var h = wrap.getBoundingClientRect().height;
+          var maxTop = window.innerHeight - h - MARGIN;
+          var top = parseFloat(wrap.style.top) || MARGIN;
+          if (top > maxTop) wrap.style.top = Math.max(MARGIN, maxTop) + 'px';
+        });
+      })();
 
       /* ---------- 全屏浮层（iframe，音乐不中断） ---------- */
       // key 就是 URL hash 名；external 为 true 表示外部站点，需要在最上层浮一个返回按钮
@@ -675,6 +869,84 @@
         // 每秒重算一次（用绝对时间差，切后台久了回来也是准的）
         tick();
         setInterval(tick, 1000);
+      })();
+
+      /* ---------- 标题遮罩：点击后粒子散开 ---------- */
+      (function () {
+        var mask = document.getElementById('titleMask');
+        var finger = document.getElementById('titleFinger');
+        if (!mask) return;
+
+        var done = false;
+        var COLORS = ['#ff3b6b', '#ff8fb0', '#ffd9e6', '#ff5c8a', '#c86bff', '#ffffff'];
+
+        // 把一小块碎片弹出去，动画结束自己移除
+        function spawnParticle(x, y) {
+          var p = document.createElement('span');
+          p.className = 'mask-particle';
+
+          var size = 2 + Math.random() * 6;
+          p.style.width = size + 'px';
+          p.style.height = size + 'px';
+          p.style.left = x + 'px';
+          p.style.top = y + 'px';
+          p.style.background = COLORS[(Math.random() * COLORS.length) | 0];
+          p.style.borderRadius = Math.random() < 0.35 ? '1px' : '50%';
+          document.body.appendChild(p);
+
+          var angle = Math.random() * Math.PI * 2;
+          var dist = 50 + Math.random() * 190;
+          var dx = Math.cos(angle) * dist;
+          var dy = Math.sin(angle) * dist;
+
+          p.animate([
+            { transform: 'translate(0px, 0px) scale(1)', opacity: .95 },
+            { transform: 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(.2)', opacity: 0 }
+          ], {
+            duration: 600 + Math.random() * 520,
+            easing: 'cubic-bezier(.15, .6, .35, 1)',
+            fill: 'forwards'
+          }).onfinish = function () { p.remove(); };
+        }
+
+        function dismiss() {
+          if (done) return;
+          done = true;
+
+          // 手指淡出
+          if (finger) {
+            finger.style.transition = 'opacity .2s ease, transform .2s ease';
+            finger.style.opacity = '0';
+            finger.style.transform = 'translateY(-26px)';
+            setTimeout(function () { finger.remove(); }, 260);
+          }
+
+          // 遮罩区域内的每一点都向外崩开
+          var r = mask.getBoundingClientRect();
+          for (var i = 0; i < 44; i++) {
+            spawnParticle(
+              r.left + Math.random() * r.width,
+              r.top + Math.random() * r.height
+            );
+          }
+
+          mask.style.pointerEvents = 'none';
+          mask.style.animation = 'none';   // 避免和下面的动画抢 transform
+          mask.animate([
+            { opacity: 1, transform: 'scale(1)' },
+            { opacity: 0, transform: 'scale(1.08)' }
+          ], { duration: 240, easing: 'ease-out', fill: 'forwards' }
+          ).onfinish = function () { mask.remove(); };
+        }
+
+        mask.addEventListener('click', dismiss);
+        if (finger) finger.addEventListener('click', dismiss);
+
+        // 键盘也能揭开（Enter / 空格 / Esc）
+        window.addEventListener('keydown', function (e) {
+          if (done) return;
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') dismiss();
+        });
       })();
 
       /* ---------- 背景漂浮爱心 ---------- */
